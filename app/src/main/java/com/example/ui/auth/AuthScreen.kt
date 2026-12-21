@@ -27,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material3.Button
@@ -48,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -299,41 +296,64 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(26.dp))
 
                 Text(
-                    text = "Pilotez vos finances au franc près.",
+                    text = "Votre espace de discipline financière.",
                     style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
                     color = PitchBlack
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = stringResource(R.string.auth_subtitle),
+                    text = "Clarté, régularité et maîtrise de votre trésorerie en Franc CFA, synchronisées en toute confidentialité.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                FeatureHighlightRow(
-                    icon = Icons.Rounded.AccountBalanceWallet,
-                    title = "Comptes à la carte & Confidentialité",
-                    subtitle = "Filtrez instantanément vos comptes actifs et masquez vos soldes en un geste"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                FeatureHighlightRow(
-                    icon = Icons.Rounded.Analytics,
-                    title = "Vue Mois / Année & Rapport CSV",
-                    subtitle = "Suivi annuel direct, filtres par jour/mois/année, catégories et tags"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                FeatureHighlightRow(
-                    icon = Icons.Rounded.CloudDone,
-                    title = "Synchronisation Cloud Sécurisée",
-                    subtitle = "Vos données isolées et sauvegardées sur votre compte Google"
-                )
+                Surface(
+                    color = PureWhiteSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = DarkOrangePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Compte privé & sécurisé",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PitchBlack
+                            )
+                            Text(
+                                text = "Vos données budgétaires restent isolées sur votre compte Google.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             Column(
@@ -410,53 +430,6 @@ fun AuthScreen(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeatureHighlightRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    Surface(
-        color = PureWhiteSurface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = DarkOrangePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = PitchBlack
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

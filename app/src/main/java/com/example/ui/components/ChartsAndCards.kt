@@ -133,6 +133,7 @@ fun InteractiveCategoryDonutChart(
     selectedIndex: Int?,
     onSelectSlice: (Int?) -> Unit,
     hideBalances: Boolean = false,
+    defaultCenterLabel: String = "Dépenses",
     modifier: Modifier = Modifier
 ) {
     val totalXof = slices.sumOf { it.totalXof }
@@ -236,7 +237,7 @@ fun InteractiveCategoryDonutChart(
             modifier = Modifier.padding(horizontal = 32.dp)
         ) {
             Text(
-                text = selectedSlice?.category?.name ?: if (selectedSlice != null) "Autre" else "Dépenses",
+                text = selectedSlice?.category?.name ?: if (selectedSlice != null) "Autre" else defaultCenterLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

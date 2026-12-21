@@ -106,9 +106,12 @@ data class DashboardMetrics(
     val averageExpenseLabel: String,
     val expenseToIncomeRatioPercent: Float,
     val expenseSlices: List<CategoryExpenseSlice>,
+    val incomeSlices: List<CategoryExpenseSlice>,
     val budgetAlerts: List<CategoryBudgetProgress>,
     val dueRecurringRules: List<RecurringRule>,
-    val recentTransactions: List<BudgetTransaction>
+    val recentTransactions: List<BudgetTransaction>,
+    val recentExpenseTransactions: List<BudgetTransaction>,
+    val recentIncomeTransactions: List<BudgetTransaction>
 )
 
 sealed interface BudgetUiState {
@@ -301,9 +304,9 @@ class BudgetViewModel(
             tx.accountId in effectiveAccountIds || (tx.toAccountId != null && tx.toAccountId in effectiveAccountIds)
         }
 
-        val periodIncome = periodScopedTxs
+        val periodIncomes = periodScopedTxs
             .filter { it.transactionType == TransactionType.INCOME && it.accountId in effectiveAccountIds }
-            .sumOf { it.amountXof }
+        val periodIncome = periodIncomes.sumOf { it.amountXof }
         val periodExpenses = periodScopedTxs
             .filter { it.transactionType == TransactionType.EXPENSE && it.accountId in effectiveAccountIds }
         val periodExpenseTotal = periodExpenses.sumOf { it.amountXof }
@@ -353,6 +356,22 @@ class BudgetViewModel(
             }
             .sortedByDescending { it.totalXof }
 
+        val incomeByCatMap = periodIncomes.groupBy { it.categoryId }
+        val incomeSlices = incomeByCatMap.entries
+            .map { (catId, list) ->
+                val sum = list.sumOf { it.amountXof }
+                val share = if (periodIncome > 0L) {
+                    (sum.toDouble() / periodIncome.toDouble() * 100.0).toFloat()
+                } else 0f
+                CategoryExpenseSlice(
+                    category = catId?.let { categoriesById[it] },
+                    totalXof = sum,
+                    sharePercent = share,
+                    transactionCount = list.size
+                )
+            }
+            .sortedByDescending { it.totalXof }
+
         val limitMultiplier = if (dashMode == DashboardPeriodMode.YEAR) 12L else 1L
         val budgetAlerts = raw.categories
             .filter { it.categoryType == CategoryType.EXPENSE && (it.monthlyLimitXof ?: 0L) > 0L }
@@ -387,9 +406,12 @@ class BudgetViewModel(
             averageExpenseLabel = averageLabel,
             expenseToIncomeRatioPercent = expenseRatio,
             expenseSlices = expenseSlices,
+            incomeSlices = incomeSlices,
             budgetAlerts = budgetAlerts,
             dueRecurringRules = dueRecurringRules,
-            recentTransactions = periodScopedTxs.take(3)
+            recentTransactions = periodScopedTxs.take(3),
+            recentExpenseTransactions = periodExpenses.take(3),
+            recentIncomeTransactions = periodIncomes.take(3)
         )
 
         // 3. Filtered Transactions (Day / Month / Year + Category + Multi-Tags + Account + Type + Search)

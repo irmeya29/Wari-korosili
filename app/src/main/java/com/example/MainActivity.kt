@@ -69,10 +69,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.content.Context
 import com.example.data.BudgetRepository
 import com.example.data.model.BudgetTransaction
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutUser
+import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.onboarding.SplashScreen
 import com.example.ui.screens.AnnualReportScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ManagementScreen
@@ -122,8 +125,20 @@ private enum class AppDestination(
     MANAGEMENT(R.string.nav_management, Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_management")
 }
 
+private const val KOROSILI_PREFS = "korosili_prefs"
+private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+
 @Composable
 fun AppContent() {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.applicationContext.getSharedPreferences(KOROSILI_PREFS, Context.MODE_PRIVATE)
+    }
+
+    var showSplash by remember { mutableStateOf(true) }
+    var showOnboarding by remember {
+        mutableStateOf(!prefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -134,20 +149,38 @@ fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    if (currentUser == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
-    } else {
-        val uid = currentUser!!.uid
-        val displayName = currentUser?.displayName ?: currentUser?.email ?: "Korosili"
-        val userEmail = currentUser?.email.orEmpty()
-        key(uid) {
-            KorosiliAppShell(
-                currentUserId = uid,
-                userDisplayName = displayName,
-                userEmail = userEmail
+    when {
+        showSplash -> {
+            SplashScreen(onFinished = { showSplash = false })
+        }
+
+        showOnboarding -> {
+            OnboardingScreen(
+                onComplete = {
+                    prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+                    showOnboarding = false
+                }
             )
+        }
+
+        currentUser == null -> {
+            AuthScreen(
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        }
+
+        else -> {
+            val uid = currentUser!!.uid
+            val displayName = currentUser?.displayName ?: currentUser?.email ?: "Korosili"
+            val userEmail = currentUser?.email.orEmpty()
+            key(uid) {
+                KorosiliAppShell(
+                    currentUserId = uid,
+                    userDisplayName = displayName,
+                    userEmail = userEmail,
+                    onReplayOnboarding = { showOnboarding = true }
+                )
+            }
         }
     }
 }
@@ -156,7 +189,8 @@ fun AppContent() {
 private fun KorosiliAppShell(
     currentUserId: String,
     userDisplayName: String,
-    userEmail: String
+    userEmail: String,
+    onReplayOnboarding: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -320,6 +354,10 @@ private fun KorosiliAppShell(
                             isDeletingAccount = isDeletingAccount,
                             onBack = { showSettings = false },
                             onSetHideBalances = viewModel::setHideBalances,
+                            onReplayOnboarding = {
+                                showSettings = false
+                                onReplayOnboarding()
+                            },
                             onSignOut = onSignOut,
                             onConfirmDeleteAccount = {
                                 viewModel.deleteUserAccountPermanently(

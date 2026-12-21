@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -67,6 +68,7 @@ fun SettingsScreen(
     isDeletingAccount: Boolean,
     onBack: () -> Unit,
     onSetHideBalances: (Boolean) -> Unit,
+    onReplayOnboarding: () -> Unit,
     onSignOut: () -> Unit,
     onConfirmDeleteAccount: () -> Unit
 ) {
@@ -343,6 +345,62 @@ fun SettingsScreen(
                             onCheckedChange = onSetHideBalances,
                             modifier = Modifier.testTag("settings_hide_balances_switch")
                         )
+                    }
+                }
+            }
+
+            // Guide / Replay Onboarding
+            item {
+                ExecutiveCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = DarkOrangePrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Principes Korosili",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PitchBlack
+                                )
+                                Text(
+                                    text = "Revoir la présentation de discipline financière",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onReplayOnboarding,
+                            modifier = Modifier.testTag("settings_replay_onboarding_button")
+                        ) {
+                            Text(
+                                text = "Revoir",
+                                color = DarkOrangePrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
