@@ -41,13 +41,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -57,9 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.CharcoalBorder
-import com.example.ui.theme.CharcoalSurface
 import com.example.ui.theme.DarkOrangePrimary
-import com.example.ui.theme.DarkOrangeTint
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PitchBlack
@@ -67,39 +64,27 @@ import com.example.ui.theme.PureWhiteSurface
 import com.example.ui.theme.SoftNeutralSurface
 import kotlinx.coroutines.launch
 
-private data class DisciplineSlide(
-    val stepIndex: String,
-    val pillarLabel: String,
+private data class MinimalSlide(
     val headline: String,
-    val body: String,
-    val disciplineQuote: String,
-    val illustrationIndex: Int
+    val subtitle: String,
+    val visualType: Int
 )
 
-private val DisciplineSlides = listOf(
-    DisciplineSlide(
-        stepIndex = "01",
-        pillarLabel = "CLARTÉ & MAÎTRISE",
-        headline = "La discipline avant les chiffres.",
-        body = "Savoir où va chaque franc CFA est le premier acte de sérénité. Observez vos flux essentiels sans bruit ni surcharge.",
-        disciplineQuote = "Ce qui se mesure calmement se maîtrise durablement.",
-        illustrationIndex = 0
+private val MinimalSlides = listOf(
+    MinimalSlide(
+        headline = "Maîtrisez votre argent.",
+        subtitle = "Chaque franc CFA, suivi en toute clarté.",
+        visualType = 0
     ),
-    DisciplineSlide(
-        stepIndex = "02",
-        pillarLabel = "RIGUEUR AU QUOTIDIEN",
-        headline = "Fixez un cap. Tenez la ligne.",
-        body = "Un budget respecté n'est pas une privation : c'est une décision consciente qui protège vos priorités mois après mois.",
-        disciplineQuote = "Des habitudes régulières créent une liberté durable.",
-        illustrationIndex = 1
+    MinimalSlide(
+        headline = "Gardez la discipline.",
+        subtitle = "Des plafonds simples pour tenir votre cap.",
+        visualType = 1
     ),
-    DisciplineSlide(
-        stepIndex = "03",
-        pillarLabel = "VISION LONG TERME",
-        headline = "Bâtissez votre patrimoine, pas à pas.",
-        body = "Prenez de la hauteur sur votre année entière, sécurisez votre épargne et avancez avec la précision d'un gestionnaire.",
-        disciplineQuote = "La constance l'emporte toujours sur l'urgence.",
-        illustrationIndex = 2
+    MinimalSlide(
+        headline = "Bâtissez votre avenir.",
+        subtitle = "Épargnez régulièrement, mois après mois.",
+        visualType = 2
     )
 )
 
@@ -107,9 +92,9 @@ private val DisciplineSlides = listOf(
 fun OnboardingScreen(
     onComplete: () -> Unit
 ) {
-    val pagerState = rememberPagerState(pageCount = { DisciplineSlides.size })
+    val pagerState = rememberPagerState(pageCount = { MinimalSlides.size })
     val scope = rememberCoroutineScope()
-    val isLastPage = pagerState.currentPage == DisciplineSlides.lastIndex
+    val isLastPage = pagerState.currentPage == MinimalSlides.lastIndex
 
     Box(
         modifier = Modifier
@@ -121,13 +106,13 @@ fun OnboardingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 580.dp)
+                .widthIn(max = 560.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top bar: Minimal Brand Mark + Skip button
+            // Minimal Top Bar: Logo + Skip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -139,13 +124,13 @@ fun OnboardingScreen(
                         contentDescription = stringResource(R.string.app_name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "KOROSILI",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp,
                         color = PitchBlack
@@ -168,31 +153,30 @@ fun OnboardingScreen(
                 }
             }
 
-            // Editorial Horizontal Pager
+            // Clean Visual-First Pager
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) { page ->
-                DisciplineSlideContent(slide = DisciplineSlides[page])
+                MinimalSlidePage(slide = MinimalSlides[page])
             }
 
-            // Bottom Controls: Flat Indicator Pills + Institutional CTA
+            // Bottom: Minimal Dots + Single Solid Action Button
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DisciplineSlides.indices.forEach { index ->
+                        MinimalSlides.indices.forEach { index ->
                             val selected = pagerState.currentPage == index
                             val width by animateDpAsState(
-                                targetValue = if (selected) 28.dp else 8.dp,
+                                targetValue = if (selected) 26.dp else 8.dp,
                                 animationSpec = spring(),
                                 label = "indicator_width"
                             )
@@ -209,12 +193,6 @@ fun OnboardingScreen(
                             )
                         }
                     }
-
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${DisciplineSlides.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MutedInk
-                    )
                 }
 
                 Button(
@@ -238,7 +216,7 @@ fun OnboardingScreen(
                         .testTag(if (isLastPage) "onboarding_start_button" else "onboarding_next_button")
                 ) {
                     Text(
-                        text = if (isLastPage) "Commencer avec discipline" else "Continuer",
+                        text = if (isLastPage) "Commencer" else "Suivant",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -255,62 +233,62 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun DisciplineSlideContent(slide: DisciplineSlide) {
+private fun MinimalSlidePage(slide: MinimalSlide) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        // Architectural Flat Swiss Fintech Visual Frame (ZERO Gradients)
+        // Hero Visual Frame (Clean, Zero Gradients)
         Surface(
-            color = PitchBlack,
-            shape = RoundedCornerShape(20.dp),
+            color = if (slide.visualType == 0) PureWhiteSurface else PitchBlack,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(
+                1.dp,
+                if (slide.visualType == 0) HairlineBorder else PitchBlack
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(236.dp)
+                .weight(1f, fill = false)
+                .height(340.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
-            ) {
-                Surface(
-                    color = CharcoalSurface,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, CharcoalBorder),
-                    modifier = Modifier.align(Alignment.TopStart)
-                ) {
-                    Text(
-                        text = "PRINCIPE ${slide.stepIndex}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkOrangePrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            if (slide.visualType == 0) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_onboarding_hero_user),
+                        contentDescription = "Gestion financière sereine avec Korosili",
+                        contentScale = ContentScale.Crop,
+                        alignment = BiasAlignment(0.55f, -0.15f),
+                        modifier = Modifier.fillMaxSize()
                     )
+                    Surface(
+                        color = PitchBlack,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = "XOF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkOrangePrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
-
-                DisciplineGeometricArt(
-                    illustrationIndex = slide.illustrationIndex,
+            } else {
+                MinimalDisciplineGraphic(
+                    type = slide.visualType,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .align(Alignment.BottomCenter)
+                        .fillMaxSize()
+                        .padding(28.dp)
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
-
-        Text(
-            text = slide.pillarLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp,
-            color = DarkOrangePrimary
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = slide.headline,
@@ -319,171 +297,90 @@ private fun DisciplineSlideContent(slide: DisciplineSlide) {
             color = PitchBlack
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = slide.body,
+            text = slide.subtitle,
             style = MaterialTheme.typography.bodyLarge,
             color = MutedInk
         )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Crisp Editorial Discipline Quote Strip
-        Surface(
-            color = PureWhiteSurface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, HairlineBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(28.dp)
-                        .clip(CircleShape)
-                        .background(DarkOrangePrimary)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = slide.disciplineQuote,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = PitchBlack
-                )
-            }
-        }
     }
 }
 
 @Composable
-private fun DisciplineGeometricArt(
-    illustrationIndex: Int,
+private fun MinimalDisciplineGraphic(
+    type: Int,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
 
-        when (illustrationIndex) {
-            0 -> {
-                // Slide 1: Precision ring + balanced horizontal discipline rails
-                val radius = minOf(w, h) * 0.36f
-                val center = Offset(w * 0.28f, h * 0.56f)
-                drawCircle(
-                    color = CharcoalBorder,
-                    radius = radius,
-                    center = center,
-                    style = Stroke(width = 12.dp.toPx())
-                )
-                drawArc(
-                    color = DarkOrangePrimary,
-                    startAngle = -90f,
-                    sweepAngle = 245f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2f, radius * 2f),
-                    style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Butt)
-                )
-                drawCircle(
-                    color = PureWhiteSurface,
-                    radius = 6.dp.toPx(),
-                    center = center
-                )
+        if (type == 1) {
+            // Slide 2: Disciplined Cap Line + Controlled Vertical Columns
+            val baselineY = h * 0.86f
+            val capY = h * 0.34f
+            val count = 5
+            val gap = 16.dp.toPx()
+            val totalW = w * 0.86f
+            val startX = (w - totalW) / 2f
+            val barW = (totalW - gap * (count - 1)) / count
+            val ratios = listOf(0.42f, 0.56f, 0.48f, 0.62f, 0.50f)
 
-                val leftX = w * 0.54f
-                val barW = w * 0.40f
-                val barH = 10.dp.toPx()
-                val ys = listOf(h * 0.32f, h * 0.52f, h * 0.72f)
-                val fills = listOf(0.92f, 0.64f, 0.42f)
-                val colors = listOf(PureWhiteSurface, DarkOrangePrimary, DarkOrangeTint)
-                ys.forEachIndexed { idx, y ->
-                    drawRoundRect(
-                        color = CharcoalBorder,
-                        topLeft = Offset(leftX, y),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = colors[idx],
-                        topLeft = Offset(leftX, y),
-                        size = Size(barW * fills[idx], barH),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
-                }
-            }
+            drawLine(
+                color = DarkOrangePrimary,
+                start = Offset(w * 0.04f, capY),
+                end = Offset(w * 0.96f, capY),
+                strokeWidth = 2.5.dp.toPx()
+            )
+            drawCircle(
+                color = DarkOrangePrimary,
+                radius = 5.dp.toPx(),
+                center = Offset(w * 0.96f, capY)
+            )
 
-            1 -> {
-                // Slide 2: Disciplined Cap Line + Controlled Vertical Columns
-                val baselineY = h * 0.88f
-                val capY = h * 0.34f
-                val count = 6
-                val slotW = w / (count + 1)
-                val barW = slotW * 0.54f
-                val heights = listOf(0.42f, 0.58f, 0.50f, 0.64f, 0.54f, 0.48f)
-
-                // Horizontal cap reference line in Dark Orange
-                drawLine(
-                    color = DarkOrangePrimary,
-                    start = Offset(w * 0.05f, capY),
-                    end = Offset(w * 0.95f, capY),
-                    strokeWidth = 2.dp.toPx()
-                )
-                drawCircle(
-                    color = DarkOrangePrimary,
-                    radius = 5.dp.toPx(),
-                    center = Offset(w * 0.95f, capY)
-                )
-
-                heights.forEachIndexed { idx, ratio ->
-                    val cx = slotW * (idx + 1)
-                    val barH = (baselineY - h * 0.14f) * ratio
-                    val color = if (idx == 3) DarkOrangePrimary else if (idx % 2 == 0) PureWhiteSurface else SoftNeutralSurface
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(cx - barW / 2f, baselineY - barH),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                    )
-                }
-            }
-
-            else -> {
-                // Slide 3: Compounding Discipline Pillars Ascending Cleanly
-                val baselineY = h * 0.90f
-                val count = 5
-                val gap = 14.dp.toPx()
-                val totalW = w * 0.84f
-                val startX = (w - totalW) / 2f
-                val barW = (totalW - gap * (count - 1)) / count
-                val ratios = listOf(0.26f, 0.42f, 0.58f, 0.74f, 0.94f)
-
-                ratios.forEachIndexed { idx, ratio ->
-                    val x = startX + idx * (barW + gap)
-                    val barH = (h * 0.76f) * ratio
-                    val color = when (idx) {
-                        4 -> DarkOrangePrimary
-                        3 -> PureWhiteSurface
-                        else -> CharcoalBorder
-                    }
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(x, baselineY - barH),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                    )
-                }
-                // Crisp anchor baseline
-                drawLine(
-                    color = CharcoalBorder,
-                    start = Offset(startX, baselineY + 4.dp.toPx()),
-                    end = Offset(startX + totalW, baselineY + 4.dp.toPx()),
-                    strokeWidth = 1.5.dp.toPx()
+            ratios.forEachIndexed { idx, ratio ->
+                val x = startX + idx * (barW + gap)
+                val barH = (baselineY - h * 0.16f) * ratio
+                val color = if (idx == 3) DarkOrangePrimary else if (idx % 2 == 0) PureWhiteSurface else SoftNeutralSurface
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(x, baselineY - barH),
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                 )
             }
+        } else {
+            // Slide 3: Ascending Savings Pillars
+            val baselineY = h * 0.88f
+            val count = 5
+            val gap = 16.dp.toPx()
+            val totalW = w * 0.86f
+            val startX = (w - totalW) / 2f
+            val barW = (totalW - gap * (count - 1)) / count
+            val ratios = listOf(0.24f, 0.40f, 0.56f, 0.74f, 0.92f)
+
+            ratios.forEachIndexed { idx, ratio ->
+                val x = startX + idx * (barW + gap)
+                val barH = (h * 0.72f) * ratio
+                val color = when (idx) {
+                    4 -> DarkOrangePrimary
+                    3 -> PureWhiteSurface
+                    else -> CharcoalBorder
+                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(x, baselineY - barH),
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                )
+            }
+            drawLine(
+                color = CharcoalBorder,
+                start = Offset(startX, baselineY + 6.dp.toPx()),
+                end = Offset(startX + totalW, baselineY + 6.dp.toPx()),
+                strokeWidth = 2.dp.toPx()
+            )
         }
     }
 }
