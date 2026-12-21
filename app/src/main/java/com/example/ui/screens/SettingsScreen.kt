@@ -24,7 +24,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -65,9 +68,16 @@ fun SettingsScreen(
     userDisplayName: String,
     userEmail: String,
     hideBalances: Boolean,
+    darkModeEnabled: Boolean,
+    isPinEnabled: Boolean,
+    isBiometricAvailable: Boolean,
+    isBiometricEnabled: Boolean,
     isDeletingAccount: Boolean,
     onBack: () -> Unit,
     onSetHideBalances: (Boolean) -> Unit,
+    onSetDarkMode: (Boolean) -> Unit,
+    onTogglePinLock: (Boolean) -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
     onReplayOnboarding: () -> Unit,
     onSignOut: () -> Unit,
     onConfirmDeleteAccount: () -> Unit
@@ -202,7 +212,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Retour",
-                            tint = PitchBlack
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
@@ -215,7 +225,7 @@ fun SettingsScreen(
                         Text(
                             text = "Paramètres",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = PitchBlack
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }
@@ -234,7 +244,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(50.dp)
                                     .clip(CircleShape)
-                                    .background(PitchBlack)
+                                    .background(DarkOrangePrimary)
                             ) {
                                 Text(
                                     text = initials,
@@ -248,7 +258,7 @@ fun SettingsScreen(
                                 Text(
                                     text = userDisplayName.ifBlank { "Utilisateur Korosili" },
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = PitchBlack
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (userEmail.isNotBlank()) {
                                     Text(
@@ -278,7 +288,7 @@ fun SettingsScreen(
                                 Text(
                                     text = "Synchronisation cloud active",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = PitchBlack
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Surface(
@@ -298,53 +308,212 @@ fun SettingsScreen(
                 }
             }
 
-            // Display & Privacy Preferences
+            // Display, Privacy & Security Preferences
             item {
                 ExecutiveCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Flat Dark Mode toggle
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.size(40.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.VisibilityOff,
-                                        contentDescription = null,
-                                        tint = PitchBlack,
-                                        modifier = Modifier.size(20.dp)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DarkMode,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Mode sombre",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Interface noir pur, anthracite et orange foncé",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Masquer les soldes",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PitchBlack
-                                )
-                                Text(
-                                    text = "Remplace les montants XOF par ••••••",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Switch(
+                                checked = darkModeEnabled,
+                                onCheckedChange = onSetDarkMode,
+                                modifier = Modifier.testTag("settings_dark_mode_switch")
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
+                        // Persisted Hide Balances toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.VisibilityOff,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Masquer les soldes",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Mémorisé automatiquement à chaque ouverture",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = hideBalances,
+                                onCheckedChange = onSetHideBalances,
+                                modifier = Modifier.testTag("settings_hide_balances_switch")
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
+                        // 4-Digit PIN Lock toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = DarkOrangePrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Verrouillage par code PIN",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isPinEnabled) "Actif (code à 4 chiffres requis à l'ouverture)" else "Protéger l'accès par un code à 4 chiffres",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isPinEnabled,
+                                onCheckedChange = onTogglePinLock,
+                                modifier = Modifier.testTag("settings_pin_lock_switch")
+                            )
+                        }
+
+                        if (isPinEnabled && isBiometricAvailable) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Fingerprint,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Déverrouillage biométrique",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Empreinte digitale ou reconnaissance faciale",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = isBiometricEnabled,
+                                    onCheckedChange = onToggleBiometric,
+                                    modifier = Modifier.testTag("settings_biometric_switch")
                                 )
                             }
                         }
-                        Switch(
-                            checked = hideBalances,
-                            onCheckedChange = onSetHideBalances,
-                            modifier = Modifier.testTag("settings_hide_balances_switch")
-                        )
                     }
                 }
             }
@@ -382,7 +551,7 @@ fun SettingsScreen(
                                 Text(
                                     text = "Principes Korosili",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = PitchBlack
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Revoir la présentation de discipline financière",
@@ -415,7 +584,7 @@ fun SettingsScreen(
                         Text(
                             text = "Session",
                             style = MaterialTheme.typography.titleMedium,
-                            color = PitchBlack
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Déconnectez-vous de cet appareil. Vos données resteront sauvegardées dans le cloud pour votre prochaine connexion.",
@@ -425,9 +594,9 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = onSignOut,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, PitchBlack),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = PitchBlack
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()

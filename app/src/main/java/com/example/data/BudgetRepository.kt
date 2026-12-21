@@ -239,7 +239,9 @@ class BudgetRepository(private val db: FirebaseFirestore) {
         initialBalanceXof: Long,
         colorHex: String,
         iconKey: String,
-        archived: Boolean = false
+        archived: Boolean = false,
+        isVault: Boolean = false,
+        savingsGoalXof: Long? = null
     ): Result<Unit> {
         var path = "users/accounts"
         return try {
@@ -248,23 +250,29 @@ class BudgetRepository(private val db: FirebaseFirestore) {
             require(cleanName.isNotEmpty() && cleanName.length <= 60) {
                 "Le nom du compte doit contenir entre 1 et 60 caractères."
             }
+            val validGoal = if (isVault) {
+                savingsGoalXof?.takeIf { it > 0L }?.coerceAtMost(999_999_999_999L)
+            } else {
+                null
+            }
             val collection = userDoc(uid).collection("accounts")
             if (id.isNullOrBlank()) {
                 val docRef = collection.document()
                 path = docRef.path
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "name" to cleanName,
-                        "type" to type.name,
-                        "initialBalanceXof" to initialBalanceXof.coerceIn(-999_999_999_999L, 999_999_999_999L),
-                        "colorHex" to normalizeHex(colorHex),
-                        "iconKey" to iconKey.take(32).ifBlank { "wallet" },
-                        "archived" to archived,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val payload = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "name" to cleanName,
+                    "type" to type.name,
+                    "initialBalanceXof" to initialBalanceXof.coerceIn(-999_999_999_999L, 999_999_999_999L),
+                    "colorHex" to normalizeHex(colorHex),
+                    "iconKey" to iconKey.take(32).ifBlank { "wallet" },
+                    "archived" to archived,
+                    "isVault" to isVault,
+                    "savingsGoalXof" to validGoal,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                docRef.set(payload).await()
             } else {
                 val docRef = collection.document(id)
                 path = docRef.path
@@ -276,6 +284,8 @@ class BudgetRepository(private val db: FirebaseFirestore) {
                         "colorHex" to normalizeHex(colorHex),
                         "iconKey" to iconKey.take(32).ifBlank { "wallet" },
                         "archived" to archived,
+                        "isVault" to isVault,
+                        "savingsGoalXof" to validGoal,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -287,6 +297,26 @@ class BudgetRepository(private val db: FirebaseFirestore) {
             handleFirestoreError(e, if (id.isNullOrBlank()) OperationType.CREATE else OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun adjustAccountBalance(
+        account: BudgetAccount,
+        currentLiveBalanceXof: Long,
+        targetBalanceXof: Long
+    ): Result<Unit> {
+        val delta = targetBalanceXof - currentLiveBalanceXof
+        val newInitial = (account.initialBalanceXof + delta).coerceIn(-999_999_999_999L, 999_999_999_999L)
+        return saveAccount(
+            id = account.id,
+            name = account.name,
+            type = account.accountType,
+            initialBalanceXof = newInitial,
+            colorHex = account.colorHex,
+            iconKey = account.iconKey,
+            archived = account.archived,
+            isVault = account.isVault,
+            savingsGoalXof = account.savingsGoalXof
+        )
     }
 
     suspend fun deleteAccount(accountId: String): Result<Unit> =

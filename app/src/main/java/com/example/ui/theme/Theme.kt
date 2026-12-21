@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -12,7 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val KorosiliFintechColorScheme = lightColorScheme(
+private val KorosiliLightColorScheme = lightColorScheme(
     primary = DarkOrangePrimary,
     onPrimary = PureWhiteSurface,
     primaryContainer = DarkOrangeTint,
@@ -44,6 +45,38 @@ private val KorosiliFintechColorScheme = lightColorScheme(
     outlineVariant = HairlineBorder
 )
 
+private val KorosiliDarkColorScheme = darkColorScheme(
+    primary = DarkOrangePrimary,
+    onPrimary = PureWhiteSurface,
+    primaryContainer = DarkOrangeTintDark,
+    onPrimaryContainer = DarkOrangeOnTintDark,
+    secondary = PureWhiteSurface,
+    onSecondary = PitchBlack,
+    secondaryContainer = CharcoalElevated,
+    onSecondaryContainer = PureWhiteSurface,
+    tertiary = ChampagneAmber,
+    onTertiary = PureWhiteSurface,
+    tertiaryContainer = Color(0xFF33230C),
+    onTertiaryContainer = Color(0xFFFDE68A),
+    error = Color(0xFFEF4444),
+    onError = PureWhiteSurface,
+    errorContainer = Color(0xFF3B1212),
+    onErrorContainer = Color(0xFFFCA5A5),
+    background = PitchBlack,
+    onBackground = PureWhiteSurface,
+    surface = DarkCardSurface,
+    onSurface = PureWhiteSurface,
+    surfaceVariant = CharcoalSurface,
+    onSurfaceVariant = OnDarkMuted,
+    surfaceContainerLowest = PitchBlack,
+    surfaceContainerLow = DarkCardSurface,
+    surfaceContainer = CharcoalSurface,
+    surfaceContainerHigh = CharcoalElevated,
+    surfaceContainerHighest = CharcoalBorder,
+    outline = Color(0xFF45454F),
+    outlineVariant = CharcoalBorder
+)
+
 val KoraShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
@@ -54,6 +87,7 @@ val KoraShapes = Shapes(
 
 @Composable
 fun KoraBudgetTheme(
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
@@ -62,15 +96,15 @@ fun KoraBudgetTheme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = true
-                    isAppearanceLightNavigationBars = true
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
                 }
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = KorosiliFintechColorScheme,
+        colorScheme = if (darkTheme) KorosiliDarkColorScheme else KorosiliLightColorScheme,
         typography = AppTypography,
         shapes = KoraShapes,
         content = content

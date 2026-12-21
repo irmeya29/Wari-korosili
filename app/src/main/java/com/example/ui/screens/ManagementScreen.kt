@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,9 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -58,18 +58,24 @@ import com.example.data.model.AccountType
 import com.example.data.model.BudgetAccount
 import com.example.data.model.BudgetCategory
 import com.example.data.model.BudgetTag
+import com.example.data.model.BudgetTransaction
 import com.example.data.model.CategoryType
 import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.RecurringRule
 import com.example.data.model.TransactionType
+import com.example.ui.components.AccountWalletCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ExecutiveCard
+import com.example.ui.components.KorosiliSegmentedBar
+import com.example.ui.components.SegmentedOption
+import com.example.ui.sheets.AccountDetailSheet
 import com.example.ui.sheets.AccountEditorDialog
 import com.example.ui.sheets.CategoryEditorDialog
 import com.example.ui.sheets.RecurringRuleEditorDialog
 import com.example.ui.sheets.TagEditorDialog
 import com.example.ui.theme.ChampagneAmber
 import com.example.ui.theme.CoralError
+import com.example.ui.theme.DarkOrangePrimary
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.MonoAmountSmall
@@ -80,10 +86,10 @@ import com.example.util.XofFormatter
 import com.example.viewmodel.BudgetUiState
 
 private enum class ManagementSection(val labelFr: String) {
-    CATEGORIES("Catég."),
-    TAGS("Tags"),
     ACCOUNTS("Comptes"),
-    RECURRING("Récurr.")
+    CATEGORIES("Catégories"),
+    TAGS("Tags"),
+    RECURRING("Récurrents")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +101,10 @@ fun ManagementScreen(
     onDeleteCategory: (String) -> Unit,
     onSaveTag: (String?, String, String, (String) -> Unit) -> Unit,
     onDeleteTag: (String) -> Unit,
-    onSaveAccount: (String?, String, AccountType, Long, String, String, () -> Unit) -> Unit,
+    onSaveAccount: (String?, String, AccountType, Long, String, String, Boolean, Long?, () -> Unit) -> Unit,
+    onAdjustAccountBalance: (BudgetAccount, Long, Long, () -> Unit) -> Unit,
+    onTransferFromAccount: (String?) -> Unit,
+    onEditTransaction: (BudgetTransaction) -> Unit,
     onDeleteAccount: (String) -> Unit,
     onSaveRecurringRule: (String?, String, TransactionType, Long, String, String, RecurrenceFrequency, Long, Boolean, () -> Unit) -> Unit,
     onToggleRecurringRule: (String, Boolean) -> Unit,
@@ -104,7 +113,7 @@ fun ManagementScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var activeSection by remember { mutableStateOf(ManagementSection.CATEGORIES) }
+    var activeSection by remember { mutableStateOf(ManagementSection.ACCOUNTS) }
     var editingCategory by remember { mutableStateOf<BudgetCategory?>(null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
 
@@ -113,12 +122,14 @@ fun ManagementScreen(
 
     var editingAccount by remember { mutableStateOf<BudgetAccount?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
+    var inspectedAccountId by remember { mutableStateOf<String?>(null) }
 
     var editingRule by remember { mutableStateOf<RecurringRule?>(null) }
     var showRuleDialog by remember { mutableStateOf(false) }
 
-    val accountBalanceMap = remember(state.dashboard.accountsWithBalance) {
-        state.dashboard.accountsWithBalance.associate { it.account.id to it.currentBalanceXof }
+    val accountsWithBalance = state.dashboard.accountsWithBalance
+    val inspectedAccountItem = remember(accountsWithBalance, inspectedAccountId) {
+        inspectedAccountId?.let { id -> accountsWithBalance.firstOrNull { it.account.id == id } }
     }
     val todayEpoch = remember { KoraDate.today().toEpochDay() }
 
@@ -150,11 +161,41 @@ fun ManagementScreen(
         AccountEditorDialog(
             existing = editingAccount,
             onDismiss = { showAccountDialog = false },
-            onSave = { id, name, type, initialBal, colorHex, iconKey ->
-                onSaveAccount(id, name, type, initialBal, colorHex, iconKey) {
+            onSave = { id, name, type, initialBal, colorHex, iconKey, isVault, savingsGoal ->
+                onSaveAccount(id, name, type, initialBal, colorHex, iconKey, isVault, savingsGoal) {
                     showAccountDialog = false
                 }
             }
+        )
+    }
+
+    if (inspectedAccountItem != null) {
+        AccountDetailSheet(
+            item = inspectedAccountItem,
+            allTransactions = state.transactions,
+            accountsById = state.accountsById,
+            categoriesById = state.categoriesById,
+            tagsById = state.tagsById,
+            hideBalances = state.hideBalances,
+            canTransfer = accountsWithBalance.size >= 2,
+            onDismiss = { inspectedAccountId = null },
+            onTransferFromAccount = { accId -> onTransferFromAccount(accId) },
+            onAdjustBalance = { targetBal ->
+                onAdjustAccountBalance(
+                    inspectedAccountItem.account,
+                    inspectedAccountItem.currentBalanceXof,
+                    targetBal
+                ) {}
+            },
+            onEditAccount = { acc ->
+                editingAccount = acc
+                showAccountDialog = true
+            },
+            onDeleteAccount = { accId ->
+                inspectedAccountId = null
+                onDeleteAccount(accId)
+            },
+            onClickTransaction = onEditTransaction
         )
     }
 
@@ -199,30 +240,30 @@ fun ManagementScreen(
             }
 
             item {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("management_section_tabs")
-                ) {
-                    ManagementSection.entries.forEachIndexed { idx, section ->
-                        SegmentedButton(
-                            selected = activeSection == section,
-                            onClick = { activeSection = section },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = ManagementSection.entries.size
-                            ),
-                            modifier = Modifier.testTag("mgmt_tab_${section.name.lowercase()}")
-                        ) {
-                            Text(section.labelFr, maxLines = 1)
+                KorosiliSegmentedBar(
+                    options = remember {
+                        ManagementSection.entries.map { section ->
+                            SegmentedOption(
+                                value = section,
+                                label = section.labelFr,
+                                testTag = "mgmt_tab_${section.name.lowercase()}"
+                            )
                         }
-                    }
-                }
+                    },
+                    selected = activeSection,
+                    onSelect = { activeSection = it },
+                    scrollable = true,
+                    modifier = Modifier.testTag("management_section_tabs")
+                )
             }
 
-            // Contextual Create Button
+            // Contextual Create / Quick Transfer Bar
             item {
                 val (ctaLabel, onCta) = when (activeSection) {
+                    ManagementSection.ACCOUNTS -> "Nouveau compte" to {
+                        editingAccount = null
+                        showAccountDialog = true
+                    }
                     ManagementSection.CATEGORIES -> "Créer une catégorie" to {
                         editingCategory = null
                         showCategoryDialog = true
@@ -231,31 +272,68 @@ fun ManagementScreen(
                         editingTag = null
                         showTagDialog = true
                     }
-                    ManagementSection.ACCOUNTS -> "Ajouter un compte" to {
-                        editingAccount = null
-                        showAccountDialog = true
-                    }
                     ManagementSection.RECURRING -> "Créer une opération récurrente" to {
                         editingRule = null
                         showRuleDialog = true
                     }
                 }
 
-                Button(
-                    onClick = onCta,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("mgmt_create_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(ctaLabel)
+                if (activeSection == ManagementSection.ACCOUNTS && accountsWithBalance.size >= 2) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onCta,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("mgmt_create_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(ctaLabel, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onTransferFromAccount(null) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("mgmt_quick_transfer_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = null,
+                                tint = DarkOrangePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Transférer", maxLines = 1)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onCta,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("mgmt_create_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(ctaLabel)
+                    }
                 }
             }
 
@@ -394,7 +472,7 @@ fun ManagementScreen(
                 }
 
                 ManagementSection.ACCOUNTS -> {
-                    if (state.accounts.isEmpty()) {
+                    if (accountsWithBalance.isEmpty()) {
                         item {
                             EmptyStateCard(
                                 icon = Icons.Rounded.AccountBalanceWallet,
@@ -403,70 +481,55 @@ fun ManagementScreen(
                             )
                         }
                     } else {
-                        items(state.accounts, key = { it.id }) { acc ->
-                            val color = parseHexColor(acc.colorHex)
-                            val liveBalance = accountBalanceMap[acc.id] ?: acc.initialBalanceXof
+                        // Patrimoine Breakdown Strip (Courant vs Coffres protégés)
+                        val dailyTotal = accountsWithBalance.filter { !it.account.isVault }.sumOf { it.currentBalanceXof }
+                        val vaultTotal = accountsWithBalance.filter { it.account.isVault }.sumOf { it.currentBalanceXof }
+                        item {
                             ExecutiveCard {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(
-                                        color = color.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.size(42.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = IconCatalog.iconFor(acc.iconKey),
-                                                contentDescription = acc.name,
-                                                tint = color,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column {
                                         Text(
-                                            text = acc.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = acc.accountType.labelFr,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "COMPTES COURANTS",
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = XofFormatter.formatOrMask(liveBalance, state.hideBalances),
+                                            text = XofFormatter.formatOrMask(dailyTotal, state.hideBalances),
                                             style = MonoAmountMedium,
-                                            color = if (liveBalance >= 0L) EmeraldPrimary else CoralError
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    IconButton(onClick = {
-                                        editingAccount = acc
-                                        showAccountDialog = true
-                                    }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = stringResource(R.string.cd_edit),
-                                            modifier = Modifier.size(20.dp)
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "COFFRES ÉPARGNE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkOrangePrimary
                                         )
-                                    }
-                                    IconButton(onClick = { onDeleteAccount(acc.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = stringResource(R.string.cd_delete),
-                                            tint = CoralError,
-                                            modifier = Modifier.size(20.dp)
+                                        Text(
+                                            text = XofFormatter.formatOrMask(vaultTotal, state.hideBalances),
+                                            style = MonoAmountMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkOrangePrimary
                                         )
                                     }
                                 }
                             }
+                        }
+
+                        items(accountsWithBalance, key = { it.account.id }) { item ->
+                            AccountWalletCard(
+                                item = item,
+                                hideBalances = state.hideBalances,
+                                onClick = { inspectedAccountId = item.account.id },
+                                onQuickTransfer = { onTransferFromAccount(item.account.id) }
+                            )
                         }
                     }
                 }

@@ -25,6 +25,8 @@
         "colorHex": { "type": "string", "description": "Hex color string (#RRGGBB)." },
         "iconKey": { "type": "string", "description": "Material icon identifier key." },
         "archived": { "type": "boolean", "description": "Whether account is archived." },
+        "isVault": { "type": "boolean", "description": "Whether account is a protected savings vault (Coffre d'épargne)." },
+        "savingsGoalXof": { "type": "integer", "description": "Optional positive savings target in XOF for vault accounts." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },

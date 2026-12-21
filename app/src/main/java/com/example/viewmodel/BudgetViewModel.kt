@@ -15,6 +15,7 @@ import com.example.data.model.TransactionType
 import com.example.util.AnnualMonthStats
 import com.example.util.AnnualReportSnapshot
 import com.example.util.KoraDate
+import com.example.util.KorosiliPreferences
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -68,7 +69,10 @@ data class TransactionFilterState(
 
 data class AccountWithBalance(
     val account: BudgetAccount,
-    val currentBalanceXof: Long
+    val currentBalanceXof: Long,
+    val monthlyInflowXof: Long = 0L,
+    val monthlyOutflowXof: Long = 0L,
+    val wealthSharePercent: Float = 0f
 )
 
 data class CategoryExpenseSlice(
@@ -158,13 +162,14 @@ private data class ViewControls(
 )
 
 class BudgetViewModel(
-    private val repository: BudgetRepository
+    private val repository: BudgetRepository,
+    private val preferences: KorosiliPreferences
 ) : ViewModel() {
 
     private val _dashboardMode = MutableStateFlow(DashboardPeriodMode.MONTH)
     private val _dashboardDate = MutableStateFlow(KoraDate.today().copy(day = 1))
     private val _selectedDashboardAccountIds = MutableStateFlow<Set<String>?>(null)
-    private val _hideBalances = MutableStateFlow(false)
+    private val _hideBalances = MutableStateFlow(preferences.isHideBalancesEnabled())
     private val _filterState = MutableStateFlow(TransactionFilterState())
     private val _reportYear = MutableStateFlow(KoraDate.today().year)
 
@@ -240,30 +245,59 @@ class BudgetViewModel(
         val today = KoraDate.today()
         val todayEpoch = today.toEpochDay()
 
-        // 1. Live account balances
+        // 1. Live account balances + current month inflows/outflows per account
         val balanceDelta = mutableMapOf<String, Long>()
+        val monthInflowByAcc = mutableMapOf<String, Long>()
+        val monthOutflowByAcc = mutableMapOf<String, Long>()
         raw.transactions.forEach { tx ->
+            val d = KoraDate.fromEpochDay(tx.dateEpochDay)
+            val isCurrentMonth = d.year == today.year && d.month == today.month
             when (tx.transactionType) {
                 TransactionType.INCOME -> {
                     balanceDelta[tx.accountId] = (balanceDelta[tx.accountId] ?: 0L) + tx.amountXof
+                    if (isCurrentMonth) {
+                        monthInflowByAcc[tx.accountId] = (monthInflowByAcc[tx.accountId] ?: 0L) + tx.amountXof
+                    }
                 }
                 TransactionType.EXPENSE -> {
                     balanceDelta[tx.accountId] = (balanceDelta[tx.accountId] ?: 0L) - tx.amountXof
+                    if (isCurrentMonth) {
+                        monthOutflowByAcc[tx.accountId] = (monthOutflowByAcc[tx.accountId] ?: 0L) + tx.amountXof
+                    }
                 }
                 TransactionType.TRANSFER -> {
                     balanceDelta[tx.accountId] = (balanceDelta[tx.accountId] ?: 0L) - tx.amountXof
+                    if (isCurrentMonth) {
+                        monthOutflowByAcc[tx.accountId] = (monthOutflowByAcc[tx.accountId] ?: 0L) + tx.amountXof
+                    }
                     tx.toAccountId?.let { destId ->
                         balanceDelta[destId] = (balanceDelta[destId] ?: 0L) + tx.amountXof
+                        if (isCurrentMonth) {
+                            monthInflowByAcc[destId] = (monthInflowByAcc[destId] ?: 0L) + tx.amountXof
+                        }
                     }
                 }
             }
         }
 
-        val activeAccounts = raw.accounts.filter { !it.archived }.sortedBy { it.name.lowercase() }
+        val activeAccounts = raw.accounts.filter { !it.archived }.sortedWith(
+            compareBy<BudgetAccount> { it.isVault }.thenBy { it.name.lowercase() }
+        )
+        val rawAccountBalances = activeAccounts.associate { acc ->
+            acc.id to (acc.initialBalanceXof + (balanceDelta[acc.id] ?: 0L))
+        }
+        val totalPositiveWealth = rawAccountBalances.values.filter { it > 0L }.sum()
         val accountsWithBalance = activeAccounts.map { acc ->
+            val liveBal = rawAccountBalances[acc.id] ?: acc.initialBalanceXof
+            val share = if (totalPositiveWealth > 0L && liveBal > 0L) {
+                (liveBal.toDouble() / totalPositiveWealth.toDouble() * 100.0).toFloat()
+            } else 0f
             AccountWithBalance(
                 account = acc,
-                currentBalanceXof = acc.initialBalanceXof + (balanceDelta[acc.id] ?: 0L)
+                currentBalanceXof = liveBal,
+                monthlyInflowXof = monthInflowByAcc[acc.id] ?: 0L,
+                monthlyOutflowXof = monthOutflowByAcc[acc.id] ?: 0L,
+                wealthSharePercent = share
             )
         }
         val allActiveAccountIds = activeAccounts.map { it.id }.toSet()
@@ -572,12 +606,24 @@ class BudgetViewModel(
         _selectedDashboardAccountIds.value = null
     }
 
+    fun selectDailyNonVaultAccounts(accounts: List<BudgetAccount>) {
+        val nonVaultIds = accounts.filter { !it.archived && !it.isVault }.map { it.id }.toSet()
+        if (nonVaultIds.isNotEmpty()) {
+            _selectedDashboardAccountIds.value = nonVaultIds
+        } else {
+            _snackbarMessages.tryEmit("Tous vos comptes sont configurés en coffres.")
+        }
+    }
+
     fun toggleHideBalances() {
-        _hideBalances.update { !it }
+        val next = !_hideBalances.value
+        _hideBalances.value = next
+        preferences.setHideBalancesEnabled(next)
     }
 
     fun setHideBalances(hidden: Boolean) {
         _hideBalances.value = hidden
+        preferences.setHideBalancesEnabled(hidden)
     }
 
     // --- Permanent Account Deletion ---
@@ -681,6 +727,14 @@ class BudgetViewModel(
         successMessage = if (id == null) "Opération enregistrée" else "Opération mise à jour",
         onComplete = onComplete
     ) {
+        preferences.setLastAccountId(accountId)
+        if (!categoryId.isNullOrBlank()) {
+            when (type) {
+                TransactionType.EXPENSE -> preferences.setLastExpenseCategoryId(categoryId)
+                TransactionType.INCOME -> preferences.setLastIncomeCategoryId(categoryId)
+                TransactionType.TRANSFER -> Unit
+            }
+        }
         repository.saveTransaction(
             id = id,
             type = type,
@@ -697,6 +751,21 @@ class BudgetViewModel(
 
     fun deleteTransaction(id: String) = runMutation("Opération supprimée") {
         repository.deleteTransaction(id)
+    }
+
+    fun duplicateTransaction(tx: BudgetTransaction) = runMutation("Opération dupliquée aujourd'hui") {
+        repository.saveTransaction(
+            id = null,
+            type = tx.transactionType,
+            amountXof = tx.amountXof,
+            title = tx.title,
+            note = tx.note,
+            accountId = tx.accountId,
+            toAccountId = tx.toAccountId,
+            categoryId = tx.categoryId,
+            tagIds = tx.tagIds,
+            dateEpochDay = KoraDate.today().toEpochDay()
+        )
     }
 
     fun saveCategory(
@@ -749,12 +818,36 @@ class BudgetViewModel(
         colorHex: String,
         iconKey: String,
         archived: Boolean = false,
+        isVault: Boolean = false,
+        savingsGoalXof: Long? = null,
         onComplete: () -> Unit = {}
     ) = runMutation(
         successMessage = if (id == null) "Compte créé" else "Compte mis à jour",
         onComplete = onComplete
     ) {
-        repository.saveAccount(id, name, type, initialBalanceXof, colorHex, iconKey, archived)
+        repository.saveAccount(
+            id = id,
+            name = name,
+            type = type,
+            initialBalanceXof = initialBalanceXof,
+            colorHex = colorHex,
+            iconKey = iconKey,
+            archived = archived,
+            isVault = isVault,
+            savingsGoalXof = savingsGoalXof
+        )
+    }
+
+    fun adjustAccountBalance(
+        account: BudgetAccount,
+        currentLiveBalanceXof: Long,
+        targetBalanceXof: Long,
+        onComplete: () -> Unit = {}
+    ) = runMutation(
+        successMessage = "Solde recalé à ${com.example.util.XofFormatter.format(targetBalanceXof)}",
+        onComplete = onComplete
+    ) {
+        repository.adjustAccountBalance(account, currentLiveBalanceXof, targetBalanceXof)
     }
 
     fun deleteAccount(id: String) = runMutation("Compte supprimé") {

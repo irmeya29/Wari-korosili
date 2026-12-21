@@ -283,6 +283,7 @@ fun AnnualComparisonBarChart(
 
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
+    val incomeBarColor = MaterialTheme.colorScheme.onSurface
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -333,7 +334,7 @@ fun AnnualComparisonBarChart(
 
                 if (incomeH > 0f) {
                     drawRoundRect(
-                        color = PitchBlack,
+                        color = incomeBarColor,
                         topLeft = Offset(centerX - barWidth - 1.5.dp.toPx(), topPad + chartHeight - incomeH),
                         size = Size(barWidth, incomeH.coerceAtLeast(2.dp.toPx())),
                         cornerRadius = CornerRadius(3.dp.toPx())

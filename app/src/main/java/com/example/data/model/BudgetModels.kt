@@ -72,6 +72,8 @@ data class BudgetAccount(
     val colorHex: String = "#10B981",
     val iconKey: String = "cash",
     val archived: Boolean = false,
+    val isVault: Boolean = false,
+    val savingsGoalXof: Long? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

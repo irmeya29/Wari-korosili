@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,6 +84,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ExecutiveCard
 import com.example.ui.components.InteractiveCategoryDonutChart
 import com.example.ui.components.TransactionRowItem
+import com.example.ui.sheets.DashboardAccountsSheet
 import com.example.ui.theme.ChampagneAmber
 import com.example.ui.theme.CharcoalBorder
 import com.example.ui.theme.CharcoalSurface
@@ -111,6 +120,9 @@ fun DashboardScreen(
     onShiftPeriod: (Int) -> Unit,
     onToggleAccount: (String, Set<String>) -> Unit,
     onSelectAllAccounts: () -> Unit,
+    onSelectDailyAccountsOnly: () -> Unit,
+    onQuickTransfer: () -> Unit,
+    onCreateAccount: () -> Unit,
     onToggleHideBalances: () -> Unit,
     onOpenSettings: () -> Unit,
     onAddTransaction: () -> Unit,
@@ -120,12 +132,25 @@ fun DashboardScreen(
 ) {
     val dash = state.dashboard
     val hide = state.hideBalances
-    val allActiveIds = remember(dash.accountsWithBalance) {
-        dash.accountsWithBalance.map { it.account.id }.toSet()
-    }
 
     var activeTab by remember { mutableStateOf(DashboardFlowTab.EXPENSES) }
-    var accountDropdownExpanded by remember { mutableStateOf(false) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
+
+    if (showAccountsSheet) {
+        DashboardAccountsSheet(
+            accountsWithBalance = dash.accountsWithBalance,
+            activeAccountIds = dash.activeAccountIds,
+            allAccountsActive = dash.allAccountsActive,
+            displayedBalanceXof = dash.displayedBalanceXof,
+            hideBalances = hide,
+            onToggleAccount = onToggleAccount,
+            onSelectAll = onSelectAllAccounts,
+            onSelectDailyOnly = onSelectDailyAccountsOnly,
+            onQuickTransfer = onQuickTransfer,
+            onCreateAccount = onCreateAccount,
+            onDismiss = { showAccountsSheet = false }
+        )
+    }
 
     val activeSlices = if (activeTab == DashboardFlowTab.EXPENSES) dash.expenseSlices else dash.incomeSlices
     val activeRecentTxs = if (activeTab == DashboardFlowTab.EXPENSES) {
@@ -296,168 +321,52 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Account Selector Dropdown Trigger (Click to toggle active accounts!)
+                        // Account Selector Bottom Sheet Trigger
                         if (dash.accountsWithBalance.isNotEmpty()) {
-                            Box {
-                                Surface(
-                                    color = CharcoalSurface,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (accountDropdownExpanded || !dash.allAccountsActive) DarkOrangePrimary else CharcoalBorder
-                                    ),
+                            Surface(
+                                color = CharcoalSurface,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (showAccountsSheet || !dash.allAccountsActive) DarkOrangePrimary else CharcoalBorder
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showAccountsSheet = true }
+                                    .testTag("dashboard_accounts_dropdown_trigger")
+                            ) {
+                                Row(
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable { accountDropdownExpanded = true }
-                                        .testTag("dashboard_accounts_dropdown_trigger")
+                                        .heightIn(min = 40.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .heightIn(min = 40.dp)
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                                            contentDescription = null,
-                                            tint = DarkOrangePrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = dash.activeScopeLabel,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = PureWhiteSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = if (accountDropdownExpanded) {
-                                                Icons.Rounded.KeyboardArrowUp
-                                            } else {
-                                                Icons.Rounded.KeyboardArrowDown
-                                            },
-                                            contentDescription = "Choisir les comptes affichés",
-                                            tint = OnDarkMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = accountDropdownExpanded,
-                                    onDismissRequest = { accountDropdownExpanded = false },
-                                    containerColor = PureWhiteSurface,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, HairlineBorder),
-                                    modifier = Modifier
-                                        .widthIn(min = 276.dp, max = 330.dp)
-                                        .testTag("dashboard_accounts_dropdown_menu")
-                                ) {
-                                    // Dropdown header
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "COMPTES AFFICHÉS",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MutedInk
-                                        )
-                                        if (!dash.allAccountsActive) {
-                                            TextButton(
-                                                onClick = onSelectAllAccounts,
-                                                modifier = Modifier.testTag("account_toggle_all")
-                                            ) {
-                                                Text(
-                                                    text = "Tout activer",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = DarkOrangePrimary
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = HairlineBorder)
-
-                                    // Interactive account toggle rows (stay open for multi-select!)
-                                    dash.accountsWithBalance.forEach { accItem ->
-                                        val isActive = accItem.account.id in dash.activeAccountIds
-                                        val accColor = parseHexColor(accItem.account.colorHex)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    onToggleAccount(accItem.account.id, allActiveIds)
-                                                }
-                                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                                .testTag("account_toggle_${accItem.account.id}"),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(10.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accColor)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = accItem.account.name,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = PitchBlack,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = XofFormatter.formatOrMask(accItem.currentBalanceXof, hide),
-                                                    style = MonoAmountSmall,
-                                                    color = MutedInk,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Switch(
-                                                checked = isActive,
-                                                onCheckedChange = {
-                                                    onToggleAccount(accItem.account.id, allActiveIds)
-                                                },
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = PureWhiteSurface,
-                                                    checkedTrackColor = DarkOrangePrimary,
-                                                    uncheckedThumbColor = PureWhiteSurface,
-                                                    uncheckedTrackColor = HairlineBorder
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = HairlineBorder)
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        TextButton(
-                                            onClick = { accountDropdownExpanded = false },
-                                            modifier = Modifier.testTag("dashboard_accounts_dropdown_close")
-                                        ) {
-                                            Text(
-                                                text = "Fermer",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = PitchBlack
-                                            )
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = DarkOrangePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = dash.activeScopeLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = PureWhiteSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = if (showAccountsSheet) {
+                                            Icons.Rounded.KeyboardArrowUp
+                                        } else {
+                                            Icons.Rounded.KeyboardArrowDown
+                                        },
+                                        contentDescription = "Choisir les comptes affichés",
+                                        tint = OnDarkMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(14.dp))
@@ -489,12 +398,20 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        Text(
-                            text = XofFormatter.formatOrMask(dash.displayedBalanceXof, hide),
-                            style = MonoAmountHero,
-                            color = PureWhiteSurface,
-                            modifier = Modifier.testTag("dashboard_displayed_balance")
-                        )
+                        AnimatedContent(
+                            targetState = XofFormatter.formatOrMask(dash.displayedBalanceXof, hide),
+                            transitionSpec = {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            },
+                            label = "hero_balance_anim"
+                        ) { balanceLabel ->
+                            Text(
+                                text = balanceLabel,
+                                style = MonoAmountHero,
+                                color = PureWhiteSurface,
+                                modifier = Modifier.testTag("dashboard_displayed_balance")
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(14.dp))
                         HorizontalDivider(color = CharcoalBorder, thickness = 1.dp)
@@ -542,6 +459,60 @@ fun DashboardScreen(
                                 }
                             }
                         }
+
+                        // Visual Financial Discipline Progress Gauge (Target: 20% savings rate)
+                        val disciplineProgressTarget = (dash.savingsRatePercent.coerceAtLeast(0f) / 20f).coerceIn(0f, 1f)
+                        val animatedDiscipline by animateFloatAsState(
+                            targetValue = disciplineProgressTarget,
+                            animationSpec = spring(stiffness = Spring.StiffnessLow),
+                            label = "hero_discipline_gauge"
+                        )
+                        val disciplineStatusText = when {
+                            dash.periodIncomeXof <= 0L && dash.periodExpenseXof <= 0L -> "Objectif d'épargne : 20 % des revenus"
+                            dash.savingsRatePercent >= 20f -> "Objectif 20 % atteint — excellente maîtrise"
+                            dash.savingsRatePercent >= 0f -> "Cap vers l'objectif 20 % d'épargne"
+                            else -> "Dépenses supérieures aux revenus"
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = disciplineStatusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnDarkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${(disciplineProgressTarget * 100f).toInt()} %",
+                                style = MonoAmountSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (dash.savingsRatePercent >= 20f) Color(0xFF34D399) else DarkOrangePrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(CharcoalSurface)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedDiscipline)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (dash.savingsRatePercent >= 20f) Color(0xFF34D399) else DarkOrangePrimary
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -569,7 +540,8 @@ fun DashboardScreen(
                             title = DashboardFlowTab.INCOME.labelFr,
                             amountText = XofFormatter.formatCompactOrMask(dash.periodIncomeXof, hide, " F"),
                             isSelected = activeTab == DashboardFlowTab.INCOME,
-                            selectedContainerColor = PitchBlack,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                            selectedContentColor = MaterialTheme.colorScheme.onSecondary,
                             isExpense = false,
                             onClick = { activeTab = DashboardFlowTab.INCOME },
                             testTag = "dashboard_tab_income",
@@ -579,38 +551,46 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Contextual 2-Metric Discipline Strip (Adapts to Dépenses vs Revenus Tab)
+            // 4. Contextual 2-Metric Discipline Strip (Smooth Animated Transition)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (activeTab == DashboardFlowTab.EXPENSES) {
-                        CompactKpiCard(
-                            label = dash.averageExpenseLabel,
-                            value = XofFormatter.formatCompactOrMask(dash.averageExpenseXof, hide, " F"),
-                            accentColor = PitchBlack,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompactKpiCard(
-                            label = "Part des revenus",
-                            value = "${String.format(java.util.Locale.FRANCE, "%.0f", dash.expenseToIncomeRatioPercent)} %",
-                            accentColor = if (dash.expenseToIncomeRatioPercent <= 80f) EmeraldPrimary else DarkOrangePrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        CompactKpiCard(
-                            label = if (dash.periodMode == DashboardPeriodMode.YEAR) "Total revenus" else "Revenus du mois",
-                            value = XofFormatter.formatCompactOrMask(dash.periodIncomeXof, hide, " F"),
-                            accentColor = EmeraldPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompactKpiCard(
-                            label = "Taux d'épargne",
-                            value = "${String.format(java.util.Locale.FRANCE, "%.0f", dash.savingsRatePercent)} %",
-                            accentColor = if (dash.savingsRatePercent >= 0f) PitchBlack else CoralError,
-                            modifier = Modifier.weight(1f)
-                        )
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    },
+                    label = "dashboard_kpi_tab_anim"
+                ) { currentTab ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (currentTab == DashboardFlowTab.EXPENSES) {
+                            CompactKpiCard(
+                                label = dash.averageExpenseLabel,
+                                value = XofFormatter.formatCompactOrMask(dash.averageExpenseXof, hide, " F"),
+                                accentColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompactKpiCard(
+                                label = "Part des revenus",
+                                value = "${String.format(java.util.Locale.FRANCE, "%.0f", dash.expenseToIncomeRatioPercent)} %",
+                                accentColor = if (dash.expenseToIncomeRatioPercent <= 80f) EmeraldPrimary else DarkOrangePrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            CompactKpiCard(
+                                label = if (dash.periodMode == DashboardPeriodMode.YEAR) "Total revenus" else "Revenus du mois",
+                                value = XofFormatter.formatCompactOrMask(dash.periodIncomeXof, hide, " F"),
+                                accentColor = EmeraldPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompactKpiCard(
+                                label = "Taux d'épargne",
+                                value = "${String.format(java.util.Locale.FRANCE, "%.0f", dash.savingsRatePercent)} %",
+                                accentColor = if (dash.savingsRatePercent >= 0f) MaterialTheme.colorScheme.onSurface else CoralError,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -619,7 +599,7 @@ fun DashboardScreen(
             if (dash.dueRecurringRules.isNotEmpty()) {
                 item {
                     ExecutiveCard(
-                        containerColor = DarkOrangeTint,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
                         borderColor = DarkOrangePrimary
                     ) {
                         Column(
@@ -637,7 +617,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "${dash.dueRecurringRules.size} échéance(s) à valider",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = PitchBlack
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                             dash.dueRecurringRules.take(2).forEach { rule ->
@@ -650,7 +630,7 @@ fun DashboardScreen(
                                         Text(
                                             text = rule.title,
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = PitchBlack
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
                                             text = "${KoraDate.fromEpochDay(rule.nextDueEpochDay).formatShortFr()} • ${XofFormatter.formatOrMask(rule.amountXof, hide)}",
@@ -885,6 +865,7 @@ private fun FlowTabItem(
     amountText: String,
     isSelected: Boolean,
     selectedContainerColor: Color,
+    selectedContentColor: Color = PureWhiteSurface,
     isExpense: Boolean,
     onClick: () -> Unit,
     testTag: String,
@@ -910,7 +891,7 @@ private fun FlowTabItem(
                 Icon(
                     imageVector = if (isExpense) Icons.Rounded.NorthEast else Icons.Rounded.SouthWest,
                     contentDescription = null,
-                    tint = if (isSelected) PureWhiteSurface else if (isExpense) DarkOrangePrimary else EmeraldPrimary,
+                    tint = if (isSelected) selectedContentColor else if (isExpense) DarkOrangePrimary else EmeraldPrimary,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
@@ -918,14 +899,14 @@ private fun FlowTabItem(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) PureWhiteSurface else PitchBlack
+                    color = if (isSelected) selectedContentColor else MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = amountText,
                 style = MonoAmountSmall,
-                color = if (isSelected) PureWhiteSurface.copy(alpha = 0.92f) else MutedInk,
+                color = if (isSelected) selectedContentColor.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

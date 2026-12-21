@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_korosili_piggy_fg_1797851059823"
+        android:drawable="@drawable/ic_korosili_piggy_launcher"
         android:gravity="center" />
 </layer-list>

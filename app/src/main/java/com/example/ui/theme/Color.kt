@@ -11,7 +11,9 @@ val HairlineBorder = Color(0xFFDDDDE2)
 val StrongBorder = Color(0xFFC5C5CD)
 
 val PitchBlack = Color(0xFF0A0A0A)
-val CharcoalSurface = Color(0xFF17171A)
+val DarkCardSurface = Color(0xFF141417)
+val CharcoalSurface = Color(0xFF1A1A1E)
+val CharcoalElevated = Color(0xFF222227)
 val CharcoalBorder = Color(0xFF2B2B30)
 val MutedInk = Color(0xFF5A5A63)
 val OnDarkMuted = Color(0xFFA3A3AD)
@@ -19,7 +21,9 @@ val OnDarkMuted = Color(0xFFA3A3AD)
 val DarkOrangePrimary = Color(0xFFD94E0F)
 val DarkOrangePressed = Color(0xFFB53D08)
 val DarkOrangeTint = Color(0xFFFCEBE3)
+val DarkOrangeTintDark = Color(0xFF2E170C)
 val DarkOrangeOnTint = Color(0xFF7D2703)
+val DarkOrangeOnTintDark = Color(0xFFFFB28E)
 
 // Semantic financial accents calibrated for Orange/Black/White Swiss Fintech clarity
 val EmeraldPrimary = Color(0xFF0E7C5B) // Crisp institutional positive/income accent

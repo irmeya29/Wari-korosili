@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
@@ -42,13 +45,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,18 +59,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.BudgetTransaction
 import com.example.data.model.TransactionType
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ExecutiveCard
+import com.example.ui.components.KorosiliSegmentedBar
+import com.example.ui.components.SegmentedOption
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.theme.CoralError
+import com.example.ui.theme.DarkOrangePrimary
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MonoAmountMedium
+import com.example.ui.theme.MonoAmountSmall
+import com.example.ui.theme.PureWhiteSurface
 import com.example.ui.theme.parseHexColor
 import com.example.util.KoraDate
 import com.example.util.XofFormatter
@@ -91,13 +102,17 @@ fun TransactionsScreen(
     onSetSort: (TransactionSort) -> Unit,
     onResetFilters: () -> Unit,
     onAddTransaction: () -> Unit,
-    onEditTransaction: (BudgetTransaction) -> Unit
+    onEditTransaction: (BudgetTransaction) -> Unit,
+    onDeleteTransaction: (String) -> Unit,
+    onDuplicateTransaction: (BudgetTransaction) -> Unit
 ) {
     BackHandler(onBack = onBack)
 
     val filter = state.filterState
     var showFiltersPanel by remember { mutableStateOf(filter.activeFilterCount > 0) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val todayEpoch = remember { KoraDate.today().toEpochDay() }
+    val yesterdayEpoch = remember(todayEpoch) { todayEpoch - 1L }
 
     val periodLabel = when (filter.granularity) {
         TimeGranularity.DAY -> filter.anchorDate.formatShortFr()
@@ -189,27 +204,22 @@ fun TransactionsScreen(
                 }
             }
 
-            // Granularity Segmented Switcher (Jour | Mois | Année)
+            // Uniform Flat Korosili Granularity Selector (Jour | Mois | Année)
             item {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("granularity_selector")
-                ) {
-                    TimeGranularity.entries.forEachIndexed { idx, gran ->
-                        SegmentedButton(
-                            selected = filter.granularity == gran,
-                            onClick = { onSetGranularity(gran) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = idx,
-                                count = TimeGranularity.entries.size
-                            ),
-                            modifier = Modifier.testTag("granularity_${gran.name.lowercase()}")
-                        ) {
-                            Text(gran.labelFr)
+                KorosiliSegmentedBar(
+                    options = remember {
+                        TimeGranularity.entries.map { gran ->
+                            SegmentedOption(
+                                value = gran,
+                                label = gran.labelFr,
+                                testTag = "granularity_${gran.name.lowercase()}"
+                            )
                         }
-                    }
-                }
+                    },
+                    selected = filter.granularity,
+                    onSelect = onSetGranularity,
+                    modifier = Modifier.testTag("granularity_selector")
+                )
             }
 
             // Period Navigator Bar (< Date >)
@@ -484,7 +494,7 @@ fun TransactionsScreen(
                 }
             }
 
-            // Transactions List
+            // Transactions List (Grouped by Day with Swipe-to-Duplicate & Swipe-to-Delete)
             if (state.filteredTransactions.isEmpty()) {
                 item {
                     EmptyStateCard(
@@ -500,19 +510,177 @@ fun TransactionsScreen(
                     )
                 }
             } else {
-                items(state.filteredTransactions, key = { it.id }) { tx ->
-                    TransactionRowItem(
-                        transaction = tx,
-                        category = tx.categoryId?.let { state.categoriesById[it] },
-                        account = state.accountsById[tx.accountId],
-                        toAccount = tx.toAccountId?.let { state.accountsById[it] },
-                        tags = tx.tagIds.mapNotNull { state.tagsById[it] },
-                        hideBalances = state.hideBalances,
-                        onClick = { onEditTransaction(tx) }
+                item {
+                    Text(
+                        text = "Glissez vers la droite pour dupliquer • vers la gauche pour supprimer",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                val groupByDay = filter.sort == TransactionSort.DATE_DESC || filter.sort == TransactionSort.DATE_ASC
+                if (groupByDay) {
+                    val groupedDays = state.filteredTransactions.groupBy { it.dateEpochDay }
+                    groupedDays.forEach { (epochDay, dayTransactions) ->
+                        val dayLabel = when (epochDay) {
+                            todayEpoch -> "Aujourd'hui"
+                            yesterdayEpoch -> "Hier"
+                            else -> KoraDate.fromEpochDay(epochDay).formatShortFr()
+                        }
+                        val dayNetXof = dayTransactions.sumOf { tx ->
+                            when (tx.transactionType) {
+                                TransactionType.INCOME -> tx.amountXof
+                                TransactionType.EXPENSE -> -tx.amountXof
+                                TransactionType.TRANSFER -> 0L
+                            }
+                        }
+
+                        item(key = "day_header_$epochDay") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = dayLabel.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (dayNetXof != 0L) {
+                                    Text(
+                                        text = XofFormatter.formatOrMask(dayNetXof, state.hideBalances, showSign = true),
+                                        style = MonoAmountSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (dayNetXof > 0L) EmeraldPrimary else CoralError
+                                    )
+                                }
+                            }
+                        }
+
+                        items(dayTransactions, key = { it.id }) { tx ->
+                            SwipeableTransactionRow(
+                                transaction = tx,
+                                state = state,
+                                onEdit = { onEditTransaction(tx) },
+                                onDelete = { onDeleteTransaction(tx.id) },
+                                onDuplicate = { onDuplicateTransaction(tx) }
+                            )
+                        }
+                    }
+                } else {
+                    items(state.filteredTransactions, key = { it.id }) { tx ->
+                        SwipeableTransactionRow(
+                            transaction = tx,
+                            state = state,
+                            onEdit = { onEditTransaction(tx) },
+                            onDelete = { onDeleteTransaction(tx.id) },
+                            onDuplicate = { onDuplicateTransaction(tx) }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableTransactionRow(
+    transaction: BudgetTransaction,
+    state: BudgetUiState.Ready,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onDuplicate: () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            when (target) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onDuplicate()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val bgColor = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> DarkOrangePrimary
+                SwipeToDismissBoxValue.EndToStart -> CoralError
+                else -> Color.Transparent
+            }
+            val alignment = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                else -> Alignment.CenterEnd
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = alignment
+            ) {
+                if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Dupliquer",
+                            tint = PureWhiteSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Dupliquer",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = PureWhiteSurface
+                        )
+                    }
+                } else if (direction == SwipeToDismissBoxValue.EndToStart) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Supprimer",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = PureWhiteSurface
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "Supprimer",
+                            tint = PureWhiteSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        TransactionRowItem(
+            transaction = transaction,
+            category = transaction.categoryId?.let { state.categoriesById[it] },
+            account = state.accountsById[transaction.accountId],
+            toAccount = transaction.toAccountId?.let { state.accountsById[it] },
+            tags = transaction.tagIds.mapNotNull { state.tagsById[it] },
+            hideBalances = state.hideBalances,
+            onClick = onEdit
+        )
     }
 }
 

@@ -59,6 +59,9 @@ service cloud.firestore {
              isValidHexColor(data.colorHex) &&
              data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 32 &&
              data.archived is bool &&
+             (!('isVault' in data) || data.isVault is bool) &&
+             (!('savingsGoalXof' in data) || data.savingsGoalXof == null ||
+               (data.savingsGoalXof is int && data.savingsGoalXof > 0 && data.savingsGoalXof <= 999999999999)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -144,7 +147,7 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(accountId) &&
                          incoming().keys().hasAll(['userId', 'name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'isVault', 'savingsGoalXof', 'createdAt', 'updatedAt']) &&
                          isValidAccount(incoming(), userId);
 
         allow update: if isOwner(userId) &&
@@ -152,7 +155,7 @@ service cloud.firestore {
                          isValidAccount(incoming(), userId) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'isVault', 'savingsGoalXof', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(accountId);
       }

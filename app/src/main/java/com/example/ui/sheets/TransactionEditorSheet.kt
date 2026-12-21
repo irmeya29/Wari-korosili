@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +23,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +45,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,9 +55,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.BudgetAccount
@@ -62,11 +69,23 @@ import com.example.data.model.BudgetTag
 import com.example.data.model.BudgetTransaction
 import com.example.data.model.CategoryType
 import com.example.data.model.TransactionType
+import com.example.ui.components.KorosiliSegmentedBar
+import com.example.ui.components.SegmentedOption
 import com.example.ui.theme.CategoryColorHexes
 import com.example.ui.theme.CoralError
+import com.example.ui.theme.DarkOrangePrimary
+import com.example.ui.theme.DarkOrangeTint
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoAmountLarge
+import com.example.ui.theme.MonoAmountSmall
+import com.example.ui.theme.MutedInk
+import com.example.ui.theme.PitchBlack
+import com.example.ui.theme.PureWhiteSurface
 import com.example.ui.theme.parseHexColor
 import com.example.util.KoraDate
+import com.example.util.XofFormatter
+
+private val QuickXofIncrements = listOf(1_000L, 2_000L, 5_000L, 10_000L, 25_000L, 50_000L)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -75,6 +94,12 @@ fun TransactionEditorSheet(
     accounts: List<BudgetAccount>,
     categories: List<BudgetCategory>,
     tags: List<BudgetTag>,
+    recentTransactions: List<BudgetTransaction> = emptyList(),
+    defaultAccountId: String? = null,
+    defaultExpenseCategoryId: String? = null,
+    defaultIncomeCategoryId: String? = null,
+    initialType: TransactionType? = null,
+    initialFromAccountId: String? = null,
     onDismiss: () -> Unit,
     onCreateQuickTag: (name: String, colorHex: String, onCreated: (String) -> Unit) -> Unit,
     onSave: (
@@ -92,12 +117,30 @@ fun TransactionEditorSheet(
     onDelete: ((String) -> Unit)? = null
 ) {
     val activeAccounts = remember(accounts) { accounts.filter { !it.archived } }
-    var type by remember { mutableStateOf(existing?.transactionType ?: TransactionType.EXPENSE) }
+    val today = remember { KoraDate.today() }
+    val yesterday = remember(today) { today.plusDays(-1) }
+
+    // Deduplicated recent templates derived from user's own real history (for 1-tap quick entry)
+    val quickTemplates = remember(recentTransactions, existing, initialType) {
+        if (existing != null || initialType == TransactionType.TRANSFER) emptyList()
+        else recentTransactions
+            .filter { it.transactionType != TransactionType.TRANSFER }
+            .distinctBy { "${it.transactionType.name}_${it.title.trim().lowercase()}_${it.amountXof}" }
+            .take(5)
+    }
+
+    var type by remember {
+        mutableStateOf(existing?.transactionType ?: initialType ?: TransactionType.EXPENSE)
+    }
     var amountText by remember { mutableStateOf(existing?.amountXof?.toString() ?: "") }
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var selectedAccountId by remember {
-        mutableStateOf(existing?.accountId?.takeIf { it.isNotBlank() } ?: activeAccounts.firstOrNull()?.id.orEmpty())
+        val initialAcc = existing?.accountId?.takeIf { it.isNotBlank() }
+            ?: initialFromAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+            ?: defaultAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+            ?: activeAccounts.firstOrNull()?.id.orEmpty()
+        mutableStateOf(initialAcc)
     }
     var selectedToAccountId by remember {
         mutableStateOf(
@@ -110,12 +153,16 @@ fun TransactionEditorSheet(
         categories.filter { it.categoryType == target }
     }
     var selectedCategoryId by remember {
-        mutableStateOf(existing?.categoryId ?: matchingCategories.firstOrNull()?.id.orEmpty())
+        val preferred = if (type == TransactionType.INCOME) defaultIncomeCategoryId else defaultExpenseCategoryId
+        val initialCat = existing?.categoryId
+            ?: preferred?.takeIf { id -> matchingCategories.any { it.id == id } }
+            ?: matchingCategories.firstOrNull()?.id.orEmpty()
+        mutableStateOf(initialCat)
     }
     var selectedTagIds by remember { mutableStateOf(existing?.tagIds?.toSet() ?: emptySet()) }
     var selectedDate by remember {
         mutableStateOf(
-            existing?.let { KoraDate.fromEpochDay(it.dateEpochDay) } ?: KoraDate.today()
+            existing?.let { KoraDate.fromEpochDay(it.dateEpochDay) } ?: today
         )
     }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -160,7 +207,7 @@ fun TransactionEditorSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -168,7 +215,11 @@ fun TransactionEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (existing == null) "Nouvelle opération" else "Modifier l'opération",
+                    text = when {
+                        existing != null -> "Modifier l'opération"
+                        type == TransactionType.TRANSFER -> "Nouveau transfert"
+                        else -> "Nouvelle opération"
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -186,26 +237,107 @@ fun TransactionEditorSheet(
                 }
             }
 
-            // Type Segmented Switcher
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                TransactionType.entries.forEachIndexed { idx, t ->
-                    SegmentedButton(
-                        selected = type == t,
-                        onClick = {
-                            type = t
-                            val newCats = categories.filter {
-                                it.categoryType == if (t == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-                            }
-                            if (newCats.none { it.id == selectedCategoryId }) {
-                                selectedCategoryId = newCats.firstOrNull()?.id.orEmpty()
-                            }
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(idx, TransactionType.entries.size)
+            // 1-Tap Recent Favorites (derived from user's real history)
+            if (quickTemplates.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = DarkOrangePrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Saisie express (récentes)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MutedInk
+                        )
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("quick_templates_row")
                     ) {
-                        Text(t.labelFr)
+                        items(quickTemplates, key = { it.id }) { tpl ->
+                            Surface(
+                                color = DarkOrangeTint,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DarkOrangePrimary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        type = tpl.transactionType
+                                        amountText = tpl.amountXof.toString()
+                                        title = tpl.title
+                                        if (activeAccounts.any { it.id == tpl.accountId }) {
+                                            selectedAccountId = tpl.accountId
+                                        }
+                                        tpl.categoryId?.let { catId ->
+                                            if (categories.any { it.id == catId }) {
+                                                selectedCategoryId = catId
+                                            }
+                                        }
+                                        selectedTagIds = tpl.tagIds.toSet()
+                                        validationError = null
+                                    }
+                                    .testTag("quick_template_${tpl.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 38.dp)
+                                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tpl.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PitchBlack,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "${XofFormatter.formatCompact(tpl.amountXof)} F",
+                                        style = MonoAmountSmall,
+                                        color = DarkOrangePrimary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            // Uniform Flat Korosili Type Selector
+            KorosiliSegmentedBar(
+                options = remember {
+                    TransactionType.entries.map { t ->
+                        SegmentedOption(
+                            value = t,
+                            label = t.labelFr,
+                            testTag = "tx_type_${t.name.lowercase()}"
+                        )
+                    }
+                },
+                selected = type,
+                onSelect = { t ->
+                    type = t
+                    val newCats = categories.filter {
+                        it.categoryType == if (t == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                    }
+                    if (newCats.none { it.id == selectedCategoryId }) {
+                        val preferred = if (t == TransactionType.INCOME) {
+                            defaultIncomeCategoryId
+                        } else {
+                            defaultExpenseCategoryId
+                        }
+                        selectedCategoryId = preferred?.takeIf { id -> newCats.any { it.id == id } }
+                            ?: newCats.firstOrNull()?.id.orEmpty()
+                    }
+                }
+            )
 
             // Amount in XOF
             OutlinedTextField(
@@ -218,6 +350,20 @@ fun TransactionEditorSheet(
                 label = { Text("Montant (FCFA / XOF)") },
                 textStyle = MonoAmountLarge,
                 suffix = { Text("FCFA") },
+                trailingIcon = {
+                    if (amountText.isNotEmpty()) {
+                        IconButton(
+                            onClick = { amountText = "" },
+                            modifier = Modifier.testTag("clear_amount_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Effacer le montant",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp),
@@ -225,6 +371,38 @@ fun TransactionEditorSheet(
                     .fillMaxWidth()
                     .testTag("tx_amount_input")
             )
+
+            // Quick XOF Amount Buttons (+1k, +2k, +5k, +10k, +25k, +50k)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("quick_amounts_row")
+            ) {
+                items(QuickXofIncrements) { increment ->
+                    Surface(
+                        color = PureWhiteSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                val current = amountText.toLongOrNull() ?: 0L
+                                val updated = (current + increment).coerceAtMost(999_999_999_999L)
+                                amountText = updated.toString()
+                                validationError = null
+                            }
+                            .testTag("quick_amount_$increment")
+                    ) {
+                        Text(
+                            text = "+${XofFormatter.format(increment, includeCurrency = false)}",
+                            style = MonoAmountSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PitchBlack,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
 
             // Title
             OutlinedTextField(
@@ -242,40 +420,42 @@ fun TransactionEditorSheet(
                     .testTag("tx_title_input")
             )
 
-            // Date selector
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showDatePicker = true }
+            // Fast Date Chips (Aujourd'hui / Hier / Autre date)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Date de l'opération",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = selectedDate == today,
+                    onClick = { selectedDate = today },
+                    label = { Text("Aujourd'hui") }
+                )
+                FilterChip(
+                    selected = selectedDate == yesterday,
+                    onClick = { selectedDate = yesterday },
+                    label = { Text("Hier") }
+                )
+                FilterChip(
+                    selected = selectedDate != today && selectedDate != yesterday,
+                    onClick = { showDatePicker = true },
+                    leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.CalendarToday,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    },
+                    label = {
                         Text(
-                            text = selectedDate.formatShortFr(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            if (selectedDate != today && selectedDate != yesterday) {
+                                selectedDate.formatDayMonthFr()
+                            } else {
+                                "Date"
+                            }
                         )
                     }
-                }
+                )
             }
 
             // Source Account
@@ -299,7 +479,7 @@ fun TransactionEditorSheet(
                 }
             }
 
-            // Destination Account (Transfer only)
+            // Destination Account (Transfer only) or Category picker
             if (type == TransactionType.TRANSFER) {
                 Text(
                     text = "Compte destination",
@@ -316,7 +496,6 @@ fun TransactionEditorSheet(
                     }
                 }
             } else {
-                // Category picker
                 Text(
                     text = "Catégorie",
                     style = MaterialTheme.typography.labelLarge,
@@ -330,7 +509,7 @@ fun TransactionEditorSheet(
                             onClick = { selectedCategoryId = cat.id },
                             label = { Text(cat.name) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = catColor.copy(alpha = 0.22f),
+                                selectedContainerColor = catColor.copy(alpha = 0.20f),
                                 selectedLabelColor = catColor
                             )
                         )
@@ -361,7 +540,7 @@ fun TransactionEditorSheet(
                             },
                             label = { Text("#${tag.name}") },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = tagColor.copy(alpha = 0.22f),
+                                selectedContainerColor = tagColor.copy(alpha = 0.20f),
                                 selectedLabelColor = tagColor
                             )
                         )
@@ -400,7 +579,7 @@ fun TransactionEditorSheet(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Créer tag",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = DarkOrangePrimary
                     )
                 }
             }
@@ -410,7 +589,7 @@ fun TransactionEditorSheet(
                 value = note,
                 onValueChange = { note = it.take(300) },
                 label = { Text("Note (optionnel)") },
-                maxLines = 3,
+                maxLines = 2,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -451,15 +630,18 @@ fun TransactionEditorSheet(
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = DarkOrangePrimary,
+                    contentColor = PureWhiteSurface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("save_transaction_button")
             ) {
-                Text(stringResource(R.string.action_save))
+                Text(
+                    text = stringResource(R.string.action_save),
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

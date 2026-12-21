@@ -266,13 +266,17 @@ fun AccountEditorDialog(
         type: AccountType,
         initialBalanceXof: Long,
         colorHex: String,
-        iconKey: String
+        iconKey: String,
+        isVault: Boolean,
+        savingsGoalXof: Long?
     ) -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var type by remember { mutableStateOf(existing?.accountType ?: AccountType.BANK) }
     var initialText by remember { mutableStateOf(existing?.initialBalanceXof?.toString() ?: "0") }
     var colorHex by remember { mutableStateOf(existing?.colorHex ?: CategoryColorHexes[0]) }
+    var isVault by remember { mutableStateOf(existing?.isVault ?: false) }
+    var goalText by remember { mutableStateOf(existing?.savingsGoalXof?.toString() ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     val iconForType = when (type) {
@@ -309,7 +313,12 @@ fun AccountEditorDialog(
                     AccountType.entries.forEach { accType ->
                         FilterChip(
                             selected = type == accType,
-                            onClick = { type = accType },
+                            onClick = {
+                                type = accType
+                                if (existing == null && accType == AccountType.SAVINGS) {
+                                    isVault = true
+                                }
+                            },
                             label = { Text(accType.labelFr) }
                         )
                     }
@@ -330,6 +339,56 @@ fun AccountEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Protected Savings Vault toggle
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Coffre d'épargne protégé",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Séparer de l'argent du quotidien",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = isVault,
+                            onCheckedChange = { isVault = it },
+                            modifier = Modifier.testTag("account_vault_switch")
+                        )
+                    }
+                }
+
+                if (isVault) {
+                    OutlinedTextField(
+                        value = goalText,
+                        onValueChange = { goalText = it.filter { c -> c.isDigit() }.take(12) },
+                        label = { Text("Objectif d'épargne XOF (optionnel)") },
+                        placeholder = { Text("Ex : 500000") },
+                        suffix = { Text("FCFA") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_savings_goal_input")
+                    )
+                }
+
                 Text("Couleur", style = MaterialTheme.typography.labelLarge)
                 ColorSwatchPicker(selectedHex = colorHex, onSelect = { colorHex = it })
 
@@ -347,7 +406,10 @@ fun AccountEditorDialog(
                         return@TextButton
                     }
                     val initialBal = initialText.toLongOrNull() ?: 0L
-                    onSave(existing?.id, trimmed, type, initialBal, colorHex, iconForType)
+                    val parsedGoal = if (isVault) {
+                        goalText.toLongOrNull()?.takeIf { it > 0L }
+                    } else null
+                    onSave(existing?.id, trimmed, type, initialBal, colorHex, iconForType, isVault, parsedGoal)
                 },
                 modifier = Modifier.testTag("save_account_button")
             ) { Text(stringResource(R.string.action_save)) }

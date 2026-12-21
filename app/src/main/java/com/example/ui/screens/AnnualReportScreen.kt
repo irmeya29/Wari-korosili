@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ fun AnnualReportScreen(
     state: BudgetUiState.Ready,
     onBack: () -> Unit,
     onShiftYear: (Int) -> Unit,
+    onExportPdf: () -> Unit,
     onExportCsv: () -> Unit,
     onShareSummary: () -> Unit
 ) {
@@ -146,48 +148,70 @@ fun AnnualReportScreen(
                 }
             }
 
-            // Export & Share Action Buttons
+            // Export PDF (Primary) + CSV & Share Action Buttons
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = onExportCsv,
+                        onClick = onExportPdf,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = DarkOrangePrimary,
+                            contentColor = Color.White
                         ),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("export_csv_button")
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("export_pdf_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Download,
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_export_csv))
+                        Text("Exporter le Rapport PDF (${report.year})")
                     }
 
-                    OutlinedButton(
-                        onClick = onShareSummary,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("share_summary_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_share_summary))
+                        OutlinedButton(
+                            onClick = onExportCsv,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("export_csv_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_export_csv))
+                        }
+
+                        OutlinedButton(
+                            onClick = onShareSummary,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("share_summary_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_share_summary))
+                        }
                     }
                 }
             }
@@ -242,7 +266,7 @@ fun AnnualReportScreen(
                             AnnualKpiBox(
                                 label = "Revenus annuels",
                                 value = XofFormatter.formatOrMask(report.totalIncomeXof, hide),
-                                color = PitchBlack,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             AnnualKpiBox(
@@ -303,7 +327,7 @@ fun AnnualReportScreen(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                LegendDot("Rev.", PitchBlack)
+                                LegendDot("Rev.", MaterialTheme.colorScheme.onSurface)
                                 LegendDot("Dép.", DarkOrangePrimary)
                                 LegendDot("Net", EmeraldPrimary)
                             }
@@ -345,7 +369,7 @@ fun AnnualReportScreen(
                                         Text(
                                             text = if (hide) "•••••• FCFA" else "+${XofFormatter.format(ms.incomeXof)}",
                                             style = MonoAmountSmall,
-                                            color = PitchBlack
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = if (hide) "•••••• FCFA" else "-${XofFormatter.format(ms.expenseXof)}",
