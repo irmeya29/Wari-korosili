@@ -1,0 +1,6 @@
+{
+  "name": "Korosili",
+  "description": "Application Fintech professionnelle de gestion budgétaire en Franc CFA (XOF) : tableau de bord mensuel et annuel, masquage des soldes, catégories et tags personnalisés, filtres Jour/Mois/Année, multi-comptes, plafonds et rapport annuel exportable.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

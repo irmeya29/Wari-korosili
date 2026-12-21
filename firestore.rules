@@ -1,0 +1,245 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHexColor(hex) {
+      return hex is string && hex.size() == 7 && hex.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidTagIds(tags) {
+      return tags is list && tags.size() <= 10 &&
+             (tags.size() == 0 || (tags[0] is string && isValidId(tags[0])));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserMeta(data, userId) {
+      return data.userId == userId &&
+             data.currency is string && data.currency == 'XOF' &&
+             data.starterSeeded is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAccount(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.type is string && data.type in ['CASH', 'BANK', 'SAVINGS', 'MOBILE_MONEY'] &&
+             data.initialBalanceXof is int &&
+             data.initialBalanceXof >= -999999999999 && data.initialBalanceXof <= 999999999999 &&
+             isValidHexColor(data.colorHex) &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 32 &&
+             data.archived is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+             data.type is string && data.type in ['EXPENSE', 'INCOME'] &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 32 &&
+             isValidHexColor(data.colorHex) &&
+             (!('monthlyLimitXof' in data) || data.monthlyLimitXof == null ||
+               (data.monthlyLimitXof is int && data.monthlyLimitXof > 0 && data.monthlyLimitXof <= 999999999999)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTag(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 30 &&
+             isValidHexColor(data.colorHex) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId == userId &&
+             data.type is string && data.type in ['EXPENSE', 'INCOME', 'TRANSFER'] &&
+             data.amountXof is int && data.amountXof > 0 && data.amountXof <= 999999999999 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             isValidId(data.accountId) &&
+             (!('toAccountId' in data) || data.toAccountId == null || (isValidId(data.toAccountId) && data.toAccountId != data.accountId)) &&
+             (data.type != 'TRANSFER' || ('toAccountId' in data && data.toAccountId != null && isValidId(data.toAccountId) && data.toAccountId != data.accountId)) &&
+             (!('categoryId' in data) || data.categoryId == null || isValidId(data.categoryId)) &&
+             isValidTagIds(data.tagIds) &&
+             data.dateEpochDay is int && data.dateEpochDay >= -36500 && data.dateEpochDay <= 100000 &&
+             (!('recurringRuleId' in data) || data.recurringRuleId == null || isValidId(data.recurringRuleId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRecurringRule(data, userId) {
+      return data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.type is string && data.type in ['EXPENSE', 'INCOME'] &&
+             data.amountXof is int && data.amountXof > 0 && data.amountXof <= 999999999999 &&
+             isValidId(data.accountId) &&
+             isValidId(data.categoryId) &&
+             isValidTagIds(data.tagIds) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.frequency is string && data.frequency in ['WEEKLY', 'MONTHLY', 'YEARLY'] &&
+             data.nextDueEpochDay is int && data.nextDueEpochDay >= -36500 && data.nextDueEpochDay <= 100000 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User Root Document ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'currency', 'starterSeeded', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'currency', 'starterSeeded', 'createdAt', 'updatedAt']) &&
+                       isValidUserMeta(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserMeta(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'starterSeeded', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Accounts Subcollection ---
+      match /accounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'createdAt', 'updatedAt']) &&
+                         isValidAccount(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         isValidAccount(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'initialBalanceXof', 'colorHex', 'iconKey', 'archived', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      // --- Categories Subcollection ---
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(categoryId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'type', 'iconKey', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'type', 'iconKey', 'colorHex', 'monthlyLimitXof', 'createdAt', 'updatedAt']) &&
+                         isValidCategory(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(categoryId) &&
+                         isValidCategory(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'iconKey', 'colorHex', 'monthlyLimitXof', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      // --- Tags Subcollection ---
+      match /tags/{tagId} {
+        allow get: if isOwner(userId) && isValidId(tagId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tagId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         isValidTag(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tagId) &&
+                         isValidTag(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorHex', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(tagId);
+      }
+
+      // --- Transactions Subcollection ---
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll(['userId', 'type', 'amountXof', 'title', 'accountId', 'tagIds', 'dateEpochDay', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'type', 'amountXof', 'title', 'note', 'accountId', 'toAccountId', 'categoryId', 'tagIds', 'dateEpochDay', 'recurringRuleId', 'createdAt', 'updatedAt']) &&
+                         isValidTransaction(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidTransaction(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['type', 'amountXof', 'title', 'note', 'accountId', 'toAccountId', 'categoryId', 'tagIds', 'dateEpochDay', 'recurringRuleId', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      // --- Recurring Rules Subcollection ---
+      match /recurring_rules/{ruleId} {
+        allow get: if isOwner(userId) && isValidId(ruleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'type', 'amountXof', 'accountId', 'categoryId', 'tagIds', 'frequency', 'nextDueEpochDay', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'type', 'amountXof', 'accountId', 'categoryId', 'tagIds', 'note', 'frequency', 'nextDueEpochDay', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidRecurringRule(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         isValidRecurringRule(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'type', 'amountXof', 'accountId', 'categoryId', 'tagIds', 'note', 'frequency', 'nextDueEpochDay', 'active', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(ruleId);
+      }
+    }
+  }
+}
